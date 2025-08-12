@@ -1,0 +1,109 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Bilingual Chatbot – Safe Mode</title>
+<style>
+  body{font-family:-apple-system,Inter,Roboto,Arial;margin:0;background:#f6f8fb;color:#0b2a55}
+  .wrap{max-width:900px;margin:0 auto;padding:16px}
+  .bar{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-bottom:8px}
+  select,button,textarea{font:inherit;border:1px solid #e6eaf0;border-radius:12px}
+  button{background:#0B66D3;color:#fff;padding:10px 14px;border:none}
+  .chip{background:#fff;color:#0b2a55;padding:8px 12px;border:1px solid #e6eaf0;border-radius:999px;margin-right:8px}
+  .card{background:#fff;border:1px solid #e6eaf0;border-radius:16px;box-shadow:0 6px 20px rgba(2,6,23,.06)}
+  .chat{height:62vh;overflow:auto;padding:16px}
+  .b{max-width:78%;padding:10px 14px;border-radius:16px;border:1px solid #e6eaf0;background:#fff;margin:6px 0}
+  .me{background:#0B66D3;color:#fff;border-color:#095cc0;margin-left:auto}
+  .meta{font-size:11px;opacity:.6;margin-top:4px}
+  .row{display:flex;gap:8px;align-items:flex-end;margin-top:8px;padding:0 4px 12px}
+  textarea{flex:1;min-height:46px;max-height:160px;padding:12px 14px}
+</style>
+</head><body>
+<div class="wrap">
+  <h2 style="margin:4px 0 8px">Bilingual Chatbot <span style="font-size:12px;opacity:.7">English ⇄ 中文</span></h2>
+  <div class="bar">
+    <label>Reply</label>
+    <select id="reply">
+      <option value="auto">Auto</option>
+      <option value="en">English</option>
+      <option value="zh">中文</option>
+    </select>
+  </div>
+
+  <div style="margin:6px 0 8px">
+    <button class="chip" data-q="intro">Introduce yourself</button>
+    <button class="chip" data-q="t-en">Translate: Good morning</button>
+    <button class="chip" data-q="t-zh">翻译：早上好</button>
+  </div>
+
+  <div id="chat" class="card chat"></div>
+
+  <div class="row">
+    <textarea id="inp" placeholder="Type a message…"></textarea>
+    <button id="send">Send</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const chat = document.getElementById('chat');
+  const inp = document.getElementById('inp');
+  const replySel = document.getElementById('reply');
+
+  function detectLang(s){ return /[\u4e00-\u9fff]/.test(s) ? 'zh' : 'en'; }
+  function add(role, text, lang){
+    const d=document.createElement('div');
+    d.className='b'+(role==='user'?' me':'');
+    d.innerHTML='<div>'+text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')+'</div>'+
+      '<div class="meta">'+new Date().toLocaleTimeString()+(lang?(' · '+lang.toUpperCase()):'')+'</div>';
+    chat.appendChild(d); chat.scrollTop = chat.scrollHeight;
+  }
+
+  // intro message (luôn hiện để tránh trắng)
+  add('assistant','Hello 你好！This is the safe-mode bilingual demo. Try: “Introduce yourself”, “Translate: Good morning”, or “翻译：早上好”.','en');
+
+  const tinyEN2ZH = {"hello":"你好","how are you":"你好吗","thanks":"谢谢","good morning":"早上好","good night":"晚安","time":"时间","date":"日期","help":"帮助","who are you":"你是谁","what is your name":"你叫什么名字"};
+  const tinyZH2EN = Object.fromEntries(Object.entries(tinyEN2ZH).map(([k,v])=>[v,k]));
+  function basicTranslate(text, target){
+    const t=(text||'').trim().toLowerCase();
+    if(target==='zh'){ for(const[k,v] of Object.entries(tinyEN2ZH)){ if(t.includes(k)) return text.replace(new RegExp(k,'i'),v); } return '（演示翻译）'+text; }
+    for(const[k,v] of Object.entries(tinyZH2EN)){ if(t.includes(k)) return text.replace(new RegExp(k,'i'),v); }
+    return '(demo translation) '+text;
+  }
+
+  function localReply(message){
+    const lang = detectLang(message);
+    const want = (replySel.value==='auto') ? lang : replySel.value;
+    const lower = message.trim().toLowerCase();
+
+    if (/^(hi|hello|hey|你好|嗨)/i.test(lower))
+      return {text: want==='zh' ? "你好！我是简化版双语演示机器人。" : "Hi! I’m the simplified bilingual demo bot.", lang: want};
+    if (/who are you|introduce|自我介绍|你是谁/.test(lower))
+      return {text: want==='zh' ? "我是一个演示机器人：可以中英双语回复，还能做简易翻译。" : "I’m a demo bot: bilingual replies and simple translation.", lang: want};
+    if (/^translate[:：]/.test(lower) || /翻译/.test(lower)){
+      const payload = message.replace(/^translate[:：]/i,'').replace(/翻译[:：]?/g,'').trim();
+      return {text: basicTranslate(payload, want), lang: want};
+    }
+    if (/time|几点|现在|time is it|几点了/i.test(lower))
+      return {text: want==='zh' ? ("现在时间是 "+new Date().toLocaleString()+"。") : ("Now it’s "+new Date().toLocaleString()+"."), lang: want};
+
+    return {text: want==='zh' ? "我收到了（演示模式）。可试：自我介绍 / 翻译：早上好 / 现在几点？" : "Got it (demo mode). Try: Introduce yourself / Translate: Good morning / What time is it now?", lang: want};
+  }
+
+  function send(message){
+    if(!message.trim()) return;
+    add('user', message, detectLang(message));
+    const r = localReply(message);
+    add('assistant', r.text, r.lang);
+  }
+
+  document.getElementById('send').onclick = ()=> send(inp.value), inp.value='';
+  inp.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(inp.value); inp.value=''; } });
+
+  // quick buttons
+  document.querySelectorAll('.chip').forEach(b=>b.onclick = ()=>{
+    const q = b.getAttribute('data-q');
+    const text = q==='intro' ? 'Introduce yourself' : (q==='t-en' ? 'Translate: Good morning' : '翻译：早上好');
+    inp.value = text; send(text); inp.value='';
+  });
+})();
+</script>
+</body></html>
